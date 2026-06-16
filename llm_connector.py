@@ -37,20 +37,24 @@ def format_results_as_table(rows: list[dict]) -> str:
     return "\n".join([header_line, separator] + data_lines)
 
 
-def ask_llm(user_question: str, query_results: list[dict]) -> str:
+def ask_llm(user_question: str, query_results: list[dict], system_prompt: str = None) -> str:
     """
     Send question + formatted SQL results to OpenAI.
+    Accepts an optional system_prompt for specialised analysts.
     Returns a plain-English answer as a string.
     """
     client     = OpenAI(api_key=OPENAI_API_KEY)
     data_table = format_results_as_table(query_results)
 
-    prompt = f"""You are a concise ecommerce data analyst.
-Answer the user's question using ONLY the data provided below.
-Be specific — reference actual values from the data.
-If the data does not contain enough information, say so clearly.
+    if system_prompt is None:
+        system_prompt = (
+            "You are a concise ecommerce data analyst. "
+            "Answer the user's question using ONLY the data provided. "
+            "Be specific — reference actual values from the data. "
+            "If the data does not contain enough information, say so clearly."
+        )
 
-USER QUESTION:
+    user_content = f"""USER QUESTION:
 {user_question}
 
 DATA:
@@ -62,7 +66,10 @@ Answer:"""
         response = client.chat.completions.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user",   "content": user_content},
+            ],
         )
         return response.choices[0].message.content.strip()
     except Exception as e:
@@ -71,7 +78,6 @@ Answer:"""
 
 # ── Test ─────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    # Use sample data so this module can be tested without a DB connection
     sample_data = [
         {"category": "laptops",     "avg_price": 1299.99, "product_count": 5},
         {"category": "smartphones", "avg_price":  899.49, "product_count": 8},
